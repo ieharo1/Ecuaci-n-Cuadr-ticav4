@@ -1,0 +1,156 @@
+{
+  "name": "N8N WEBHOOK - Receptor de Datos",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "webhook",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "id": "webhook-trigger",
+      "name": "Trigger Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [250, 300],
+      "webhookId": "webhook-receptor"
+    },
+    {
+      "parameters": {
+        "functionCode": "const data = $input.first().json;\n\nconst errors = [];\n\nif (!data.nombre && !data.cliente) {\n  errors.push('Falta campo: nombre/cliente');\n}\nif (!data.email && !data.correo) {\n  errors.push('Falta campo: email/correo');\n}\nif (!data.telefono && !data.phone) {\n  errors.push('Falta campo: telefono/phone');\n}\n\nconst formatted = {\n  nombre: data.nombre || data.cliente || 'No especificado',\n  email: data.email || data.correo || 'No especificado',\n  telefono: data.telefono || data.phone || 'No especificado',\n  mensaje: data.mensaje || data.message || data.comentario || '',\n  fecha_recepcion: new Date().toISOString(),\n  origen: data.origen || data.source || 'webhook'\n};\n\nreturn [{\n  json: formatted,\n  errors: errors\n}];"
+      },
+      "id": "validate-data",
+      "name": "Validar y Formatear",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [450, 300]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "sheetId": {
+          "__rl": true,
+          "mode": "url",
+          "value": "https://docs.google.com/spreadsheets/d/TU_SHEET_ID"
+        },
+        "range": "A:F",
+        "columns": {
+          "Nombre": "={{ $json.nombre }}",
+          "Email": "={{ $json.email }}",
+          "Telefono": "={{ $json.telefono }}",
+          "Mensaje": "={{ $json.mensaje }}",
+          "Origen": "={{ $json.origen }}",
+          "FechaRecepcion": "={{ $json.fecha_recepcion }}"
+        },
+        "options": {}
+      },
+      "id": "save-sheets",
+      "name": "Guardar en Sheets",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 3,
+      "position": [650, 300],
+      "credentials": {
+        "googleSheetsOAuth2": "google-sheets-creds"
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.telegram_chat_id || 'tu_chat_id' }}",
+        "text": "=🔔 *Nuevo Lead Recibido*\\n\\n*Nombre:* {{ $json.nombre }}\\n*Email:* {{ $json.email }}\\n*Teléfono:* {{ $json.telefono }}\\n*Mensaje:* {{ $json.mensaje }}\\n*Origen:* {{ $json.origen }}",
+        "additionalFields": {
+          "parse_mode": "Markdown"
+        }
+      },
+      "id": "telegram-notify",
+      "name": "Notificar Telegram",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1,
+      "position": [850, 300],
+      "credentials": {
+        "telegramApi": "telegram-creds"
+      }
+    },
+    {
+      "parameters": {
+        "to": "={{ $json.email_notificacion || 'tu_email@dominio.com' }}",
+        "subject": "Nuevo lead recibido: {{ $json.nombre }}",
+        "text": "Se ha recibido un nuevo lead:\\n\\nNombre: {{ $json.nombre }}\\nEmail: {{ $json.email }}\\nTeléfono: {{ $json.telefono }}\\nMensaje: {{ $json.mensaje }}\\nOrigen: {{ $json.origen }}\\nFecha: {{ $json.fecha_recepcion }}",
+        "options": {}
+      },
+      "id": "send-email",
+      "name": "Enviar Email",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2,
+      "position": [1050, 300],
+      "credentials": {
+        "gmailOAuth2": "gmail-creds"
+      }
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={\n  \"success\": true,\n  \"message\": \"Datos recibidos correctamente\",\n  \"timestamp\": \"{{ $now.toISO() }}\"\n}",
+        "options": {}
+      },
+      "id": "respond-webhook",
+      "name": "Responder Webhook",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [1250, 300]
+    }
+  ],
+  "connections": {
+    "Trigger Webhook": {
+      "main": [
+        [
+          {
+            "node": "Validar y Formatear",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validar y Formatear": {
+      "main": [
+        [
+          {
+            "node": "Guardar en Sheets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Guardar en Sheets": {
+      "main": [
+        [
+          {
+            "node": "Notificar Telegram",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Enviar Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Notificar Telegram": {
+      "main": [
+        [
+          {
+            "node": "Responder Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {},
+  "id": "webhook-receptor"
+}

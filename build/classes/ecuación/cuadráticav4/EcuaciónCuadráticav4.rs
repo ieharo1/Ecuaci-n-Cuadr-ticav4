@@ -1,2 +1,0 @@
-ecuación.cuadráticav4.EcuaciónCuadráticav4
-ecuación.cuadráticav4.EcuaciónCuad
